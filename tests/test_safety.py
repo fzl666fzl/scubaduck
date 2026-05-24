@@ -10,6 +10,7 @@ from scubaduck_local.safety import ReadOnlySqlError, assert_read_only_sql, bound
         " SELECT count(*) FROM events ",
         "with recent as (select * from events) select * from recent",
         "select 'drop table users' as harmless_text",
+        "select 'read_csv(''C:/secret.csv'')' as harmless_text",
         "-- comment containing drop table\nselect * from events",
     ],
 )
@@ -38,6 +39,27 @@ def test_read_only_sql_is_allowed(sql):
     ],
 )
 def test_non_read_only_sql_is_rejected(sql):
+    with pytest.raises(ReadOnlySqlError):
+        assert_read_only_sql(sql)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "select * from read_csv_auto('C:/secret.csv')",
+        "select * from read_csv('C:/secret.csv')",
+        "select * from read_parquet('C:/secret.parquet')",
+        "select * from read_json_auto('C:/secret.json')",
+        "select * from read_blob('C:/secret.txt')",
+        "select filename from glob('C:/*')",
+        "select * from sqlite_scan('C:/secret.db', 'users')",
+        "select * from postgres_scan('conn', 'public', 'users')",
+        "select * from 'C:/secret.csv'",
+        'select * from "C:/secret.csv"',
+        "select * from data join 'C:/secret.csv' on true",
+    ],
+)
+def test_external_file_reads_are_rejected(sql):
     with pytest.raises(ReadOnlySqlError):
         assert_read_only_sql(sql)
 
