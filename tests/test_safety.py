@@ -11,6 +11,7 @@ from scubaduck_local.safety import ReadOnlySqlError, assert_read_only_sql, bound
         "with recent as (select * from events) select * from recent",
         "select 'drop table users' as harmless_text",
         "select 'read_csv(''C:/secret.csv'')' as harmless_text",
+        "select 'C:/secret.csv' as label",
         "-- comment containing drop table\nselect * from events",
     ],
 )
@@ -54,9 +55,16 @@ def test_non_read_only_sql_is_rejected(sql):
         "select filename from glob('C:/*')",
         "select * from sqlite_scan('C:/secret.db', 'users')",
         "select * from postgres_scan('conn', 'public', 'users')",
+        "select * from read_json_objects_auto('C:/secret.json')",
+        'select * from "read_csv_auto"(\'C:/secret.csv\')',
         "select * from 'C:/secret.csv'",
         'select * from "C:/secret.csv"',
         "select * from data join 'C:/secret.csv' on true",
+        "select * from events, 'C:/secret.csv'",
+        "select * from 'data.ndjson'",
+        "select * from 'data.jsonl'",
+        "select * from 'data.csv.gz'",
+        "select * from 'data.parquet.zst'",
     ],
 )
 def test_external_file_reads_are_rejected(sql):

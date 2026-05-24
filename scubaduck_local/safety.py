@@ -41,6 +41,7 @@ _EXTERNAL_READ_FUNCTIONS = {
     "read_json",
     "read_json_auto",
     "read_json_objects",
+    "read_json_objects_auto",
     "read_ndjson",
     "read_ndjson_auto",
     "read_ndjson_objects",
@@ -50,12 +51,12 @@ _EXTERNAL_READ_FUNCTIONS = {
     "sqlite_scan",
 }
 _EXTERNAL_READ_FUNCTION_PATTERN = re.compile(
-    rf"\b({'|'.join(sorted(map(re.escape, _EXTERNAL_READ_FUNCTIONS)))})\s*\(",
+    rf"(?:\b|\"+)({'|'.join(sorted(map(re.escape, _EXTERNAL_READ_FUNCTIONS)))})\"*\s*\(",
     re.IGNORECASE,
 )
 _PATH_TABLE_LITERAL_PATTERN = re.compile(
     r"""
-    \b(?:from|join)\s+
+    (?:\b(?:from|join)\s+|,\s*)
     (?:
         '((?:[^']|'')*)'
         |
@@ -65,14 +66,14 @@ _PATH_TABLE_LITERAL_PATTERN = re.compile(
     re.IGNORECASE | re.VERBOSE,
 )
 _PATH_SUFFIX_PATTERN = re.compile(
-    r"\.(?:csv|parquet|json|duckdb|db|txt)\Z",
+    r"\.(?:csv|tsv|parquet|json|jsonl|ndjson|txt|duckdb|db)(?:\.(?:gz|zst|bz2|xz))?\Z",
     re.IGNORECASE,
 )
 
 
 def _strip_comments_and_strings(sql: str) -> str:
     without_comments = sqlparse.format(sql, strip_comments=True)
-    return re.sub(r"('([^']|'')*'|\"([^\"]|\"\")*\")", "''", without_comments)
+    return re.sub(r"'([^']|'')*'", "''", without_comments)
 
 
 def _looks_like_path(value: str) -> bool:
