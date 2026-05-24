@@ -20,10 +20,15 @@ multi-user service.
 - DuckDB database files: `.duckdb`, `.ddb`
 - Parquet files: `.parquet`, `.pq`
 
+Single Parquet files are registered in the app as a table named `data`, so SQL
+examples can use `select * from data`.
+
 SQLite compatibility is a future target, but it is not guaranteed in the first
 version.
 
 ## Setup
+
+Requires Python 3.10+.
 
 Run these commands from PowerShell:
 
@@ -49,6 +54,9 @@ Then open:
 http://127.0.0.1:5000
 ```
 
+You can replace `$env:SCUBADUCK_DB` with the path to your own `.duckdb` or
+`.parquet` file.
+
 If your shell PATH points to the same Python environment where the package and
 dependencies are installed, `flask --app scubaduck_local.server run --debug`
 also works. On this machine, using `python -m flask` is safer because a bare
@@ -69,8 +77,8 @@ test runner tied to the active Python interpreter.
 
 Freeform SQL is intentionally limited. The app only accepts a single `SELECT`
 or `WITH` statement and rejects mutating or environment-changing operations,
-including `DROP`, `INSERT`, `UPDATE`, `DELETE`, `COPY`, `ATTACH`, `INSTALL`,
-and `LOAD`.
+such as `DROP`, `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `ALTER`, `COPY`,
+`ATTACH`, `INSTALL`, `LOAD`, `PRAGMA`, and `VACUUM`.
 
 This is still a local development tool. Do not expose it as a hardened
 multi-user service without additional authentication, isolation, resource
@@ -81,7 +89,7 @@ limits, audit logging, and deployment hardening.
 ```text
 scubaduck_local/
   data.py       Data source detection, connection, and schema inspection.
-  query.py      Read-only query helpers, previews, aggregates, and chart data.
+  query.py      Structured aggregate and time-series SQL builders.
   safety.py     SQL safety checks for freeform queries.
   server.py     Flask routes and JSON API endpoints.
   static/       Browser JavaScript and CSS.
