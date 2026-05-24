@@ -1,6 +1,21 @@
 from __future__ import annotations
 
+from pathlib import Path
+
+from flask import Response
+
+import scubaduck_local.server as server
 from scubaduck_local.server import create_app
+
+
+def test_index_renders_frontend_shell(parquet_source):
+    app = create_app({"TESTING": True, "SCUBADUCK_DB": str(parquet_source)})
+    client = app.test_client()
+
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert b"ScubaDuck" in response.data
 
 
 def test_schema_api_returns_tables(parquet_source):
@@ -12,6 +27,36 @@ def test_schema_api_returns_tables(parquet_source):
     assert response.status_code == 200
     payload = response.get_json()
     assert payload["tables"][0]["name"] == "data"
+
+
+def test_app_contexts_use_isolated_data_stores(monkeypatch, tmp_path):
+    created = []
+    closed = []
+
+    class FakeStore:
+        def __init__(self, source_path: str | Path):
+            self.source_path = source_path
+            created.append(self)
+
+        def schema(self):
+            return {"source": {"path": str(self.source_path)}, "tables": []}
+
+        def close(self):
+            closed.append(self)
+
+    monkeypatch.setattr(server, "ScubaDuckDataStore", FakeStore)
+    app = create_app({"TESTING": True, "SCUBADUCK_DB": str(tmp_path / "events.parquet")})
+
+    with app.app_context():
+        first = app.view_functions["schema"]()
+        assert isinstance(first, Response)
+        with app.app_context():
+            second = app.view_functions["schema"]()
+            assert isinstance(second, Response)
+            assert len(created) == 2
+            assert created[0] is not created[1]
+
+    assert closed == [created[1], created[0]]
 
 
 def test_missing_source_config_returns_error():

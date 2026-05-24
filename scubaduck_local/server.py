@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import os
-from functools import lru_cache
 from typing import Any
 
 import duckdb
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, g, jsonify, render_template, request
 
 from .data import DataSourceError, ScubaDuckDataStore
 from .query import QueryBuildError, build_aggregate_sql, build_timeseries_sql
@@ -42,21 +41,26 @@ def create_app(config: dict[str, Any] | None = None) -> Flask:
             app.config.get("SCUBADUCK_DB") or os.environ.get("SCUBADUCK_DB") or ""
         ).strip()
 
-    @lru_cache(maxsize=1)
     def get_store() -> ScubaDuckDataStore:
+        store = g.get("scubaduck_store")
+        if store is not None:
+            return store
+
         source = configured_source()
         if not source:
             raise ApiError(
                 "SCUBADUCK_DB is not set",
                 "Set SCUBADUCK_DB to a DuckDB or Parquet file.",
             )
-        return ScubaDuckDataStore(source)
+        store = ScubaDuckDataStore(source)
+        g.scubaduck_store = store
+        return store
 
     @app.teardown_appcontext
     def close_store(_error: BaseException | None = None) -> None:
-        if get_store.cache_info().currsize:
-            get_store().close()
-            get_store.cache_clear()
+        store = g.pop("scubaduck_store", None)
+        if store is not None:
+            store.close()
 
     @app.errorhandler(ApiError)
     def handle_api_error(error: ApiError):
