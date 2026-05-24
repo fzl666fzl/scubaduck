@@ -4,11 +4,134 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ScubaDuck</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
 </head>
 <body>
-  <main>
-    <h1>ScubaDuck</h1>
-    <p>Loading data explorer...</p>
-  </main>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Data source browser">
+      <header class="brand">
+        <h1>ScubaDuck</h1>
+        <p id="source-label">Loading source...</p>
+      </header>
+
+      <section class="panel" aria-labelledby="tables-heading">
+        <div class="panel-title">
+          <h2 id="tables-heading">Tables</h2>
+          <span id="table-count">0</span>
+        </div>
+        <div id="tables" class="list" role="list"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="columns-heading">
+        <div class="panel-title">
+          <h2 id="columns-heading">Columns</h2>
+        </div>
+        <div id="columns" class="columns"></div>
+      </section>
+    </aside>
+
+    <main class="workspace">
+      <header class="toolbar">
+        <div>
+          <span class="eyebrow">Selected table</span>
+          <strong id="selected-table">None</strong>
+        </div>
+        <nav class="mode-tabs" aria-label="Explorer modes">
+          <button type="button" class="mode-button active" data-mode="sample">Sample</button>
+          <button type="button" class="mode-button" data-mode="sql">SQL</button>
+          <button type="button" class="mode-button" data-mode="aggregate">Aggregate</button>
+          <button type="button" class="mode-button" data-mode="timeseries">Time series</button>
+        </nav>
+      </header>
+
+      <div id="error-box" class="error hidden" role="alert"></div>
+
+      <section class="controls" aria-label="Query controls">
+        <form id="sql-form" class="mode-panel hidden">
+          <label for="sql-input">Read-only SQL</label>
+          <textarea id="sql-input" name="sql" spellcheck="false" rows="5"></textarea>
+          <div class="form-actions">
+            <button type="submit">Run SQL</button>
+          </div>
+        </form>
+
+        <form id="aggregate-form" class="mode-panel grid-form hidden">
+          <label for="aggregate-fn">
+            Aggregate
+            <select id="aggregate-fn" name="aggregate">
+              <option value="count">count</option>
+              <option value="sum">sum</option>
+              <option value="avg">avg</option>
+              <option value="min">min</option>
+              <option value="max">max</option>
+            </select>
+          </label>
+          <label for="aggregate-metric">
+            Metric
+            <select id="aggregate-metric" name="metric"></select>
+          </label>
+          <label for="aggregate-group">
+            Group by
+            <select id="aggregate-group" name="group_by"></select>
+          </label>
+          <button type="submit">Run Aggregate</button>
+        </form>
+
+        <form id="timeseries-form" class="mode-panel grid-form hidden">
+          <label for="timeseries-time">
+            Time column
+            <select id="timeseries-time" name="time_column"></select>
+          </label>
+          <label for="timeseries-bucket">
+            Bucket
+            <select id="timeseries-bucket" name="bucket">
+              <option value="minute">minute</option>
+              <option value="hour">hour</option>
+              <option value="day" selected>day</option>
+              <option value="week">week</option>
+              <option value="month">month</option>
+            </select>
+          </label>
+          <label for="timeseries-fn">
+            Aggregate
+            <select id="timeseries-fn" name="aggregate">
+              <option value="count">count</option>
+              <option value="sum">sum</option>
+              <option value="avg">avg</option>
+              <option value="min">min</option>
+              <option value="max">max</option>
+            </select>
+          </label>
+          <label for="timeseries-metric">
+            Metric
+            <select id="timeseries-metric" name="metric"></select>
+          </label>
+          <label for="timeseries-group">
+            Group by
+            <select id="timeseries-group" name="group_by"></select>
+          </label>
+          <button type="submit">Run Time Series</button>
+        </form>
+      </section>
+
+      <section class="chart-panel" aria-labelledby="chart-heading">
+        <div class="result-head">
+          <h2 id="chart-heading">Time Series</h2>
+          <span id="chart-status">No chart data</span>
+        </div>
+        <svg id="chart" viewBox="0 0 720 220" role="img" aria-label="Time series chart"></svg>
+      </section>
+
+      <section class="result-panel" aria-labelledby="results-heading">
+        <div class="result-head">
+          <h2 id="results-heading">Results</h2>
+          <span id="row-count">0 rows</span>
+        </div>
+        <div id="results" class="table-wrap" tabindex="0"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </body>
 </html>
