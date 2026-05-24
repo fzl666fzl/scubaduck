@@ -7,9 +7,8 @@ from scubaduck_local.safety import ReadOnlySqlError
 
 
 def test_parquet_schema_uses_data_table(parquet_source):
-    store = ScubaDuckDataStore(parquet_source)
-
-    schema = store.schema()
+    with ScubaDuckDataStore(parquet_source) as store:
+        schema = store.schema()
 
     assert schema["source"]["kind"] == "parquet"
     assert [table["name"] for table in schema["tables"]] == ["data"]
@@ -24,18 +23,16 @@ def test_parquet_schema_uses_data_table(parquet_source):
 
 
 def test_duckdb_schema_lists_tables(duckdb_source):
-    store = ScubaDuckDataStore(duckdb_source)
-
-    schema = store.schema()
+    with ScubaDuckDataStore(duckdb_source) as store:
+        schema = store.schema()
 
     assert schema["source"]["kind"] == "duckdb"
     assert [table["name"] for table in schema["tables"]] == ["events"]
 
 
 def test_sample_table_returns_rows(parquet_source):
-    store = ScubaDuckDataStore(parquet_source)
-
-    result = store.sample_table("data", limit=2)
+    with ScubaDuckDataStore(parquet_source) as store:
+        result = store.sample_table("data", limit=2)
 
     assert result["columns"] == ["id", "kind", "created_at", "duration_ms"]
     assert len(result["rows"]) == 2
@@ -44,16 +41,14 @@ def test_sample_table_returns_rows(parquet_source):
 
 
 def test_run_sql_enforces_read_only(parquet_source):
-    store = ScubaDuckDataStore(parquet_source)
-
-    with pytest.raises(ReadOnlySqlError):
-        store.run_sql("drop table data")
+    with ScubaDuckDataStore(parquet_source) as store:
+        with pytest.raises(ReadOnlySqlError):
+            store.run_sql("drop table data")
 
 
 def test_run_sql_enforces_limit(parquet_source):
-    store = ScubaDuckDataStore(parquet_source)
-
-    result = store.run_sql("select * from data order by id", limit=1)
+    with ScubaDuckDataStore(parquet_source) as store:
+        result = store.run_sql("select * from data order by id", limit=1)
 
     assert len(result["rows"]) == 1
     assert result["rows"][0]["id"] == 1
@@ -62,3 +57,44 @@ def test_run_sql_enforces_limit(parquet_source):
 def test_missing_source_raises_clear_error(tmp_path):
     with pytest.raises(DataSourceError, match="does not exist"):
         ScubaDuckDataStore(tmp_path / "missing.parquet")
+
+
+def test_sample_table_rejects_non_positive_limit(parquet_source):
+    with ScubaDuckDataStore(parquet_source) as store:
+        with pytest.raises(ValueError, match="limit must be a positive integer"):
+            store.sample_table("data", limit=0)
+
+
+@pytest.mark.parametrize("limit", [0, 1.5, "2", True])
+def test_run_sql_rejects_invalid_limits(parquet_source, limit):
+    with ScubaDuckDataStore(parquet_source) as store:
+        with pytest.raises(ValueError, match="limit must be a positive integer"):
+            store.run_sql("select 1", limit=limit)
+
+
+def test_rows_are_json_safe_for_time_duration_and_bytes(parquet_source):
+    with ScubaDuckDataStore(parquet_source) as store:
+        result = store.run_trusted_sql(
+            """
+            select
+              time '12:34:56' as event_time,
+              interval '1 day 02:03:04' as elapsed,
+              blob 'ScubaDuck' as payload
+            """
+        )
+
+    assert result["rows"] == [
+        {
+            "event_time": "12:34:56",
+            "elapsed": "1 day, 2:03:04",
+            "payload": "53637562614475636b",
+        }
+    ]
+
+
+def test_context_manager_closes_connection(parquet_source):
+    with ScubaDuckDataStore(parquet_source) as store:
+        store.run_sql("select 1")
+
+    with pytest.raises(Exception, match="Connection already closed"):
+        store.connection.execute("select 1")

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -29,9 +29,23 @@ def _json_safe(value: Any) -> Any:
         return value.isoformat()
     if isinstance(value, date):
         return value.isoformat()
+    if isinstance(value, time):
+        return value.isoformat()
+    if isinstance(value, timedelta):
+        return str(value)
     if isinstance(value, Decimal):
         return float(value)
+    if isinstance(value, bytes):
+        return value.hex()
     return value
+
+
+def _validate_limit(limit: int) -> int:
+    if not isinstance(limit, int) or isinstance(limit, bool):
+        raise ValueError("limit must be a positive integer")
+    if limit < 1:
+        raise ValueError("limit must be a positive integer")
+    return limit
 
 
 def _rows_to_payload(columns: list[str], rows: list[tuple[Any, ...]]) -> dict[str, Any]:
@@ -52,6 +66,12 @@ class ScubaDuckDataStore:
 
         self.kind = self._detect_kind(self.source_path)
         self.connection = self._connect()
+
+    def __enter__(self) -> ScubaDuckDataStore:
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
 
     @staticmethod
     def _detect_kind(path: Path) -> str:
@@ -114,11 +134,12 @@ class ScubaDuckDataStore:
         return {"name": table, "columns": columns}
 
     def sample_table(self, table: str, limit: int = 100) -> dict[str, Any]:
-        sql = f"select * from {quote_identifier(table)} limit {max(1, int(limit))}"
+        limit = _validate_limit(limit)
+        sql = f"select * from {quote_identifier(table)} limit {limit}"
         return self._execute_payload(sql)
 
     def run_sql(self, sql: str, limit: int = 500) -> dict[str, Any]:
-        return self._execute_payload(bounded_select(sql, limit=max(1, int(limit))))
+        return self._execute_payload(bounded_select(sql, limit=_validate_limit(limit)))
 
     def run_trusted_sql(self, sql: str) -> dict[str, Any]:
         return self._execute_payload(sql)
