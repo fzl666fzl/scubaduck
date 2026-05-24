@@ -10,7 +10,7 @@ _BUCKETS = {"minute", "hour", "day", "week", "month"}
 
 
 def quote_identifier(identifier: str) -> str:
-    if not identifier or not identifier.strip():
+    if not isinstance(identifier, str) or not identifier.strip():
         raise QueryBuildError("Identifier cannot be empty.")
     return '"' + identifier.replace('"', '""') + '"'
 

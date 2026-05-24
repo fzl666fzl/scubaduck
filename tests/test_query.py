@@ -14,6 +14,12 @@ def test_quote_identifier_keeps_injection_text_inside_identifier():
     )
 
 
+@pytest.mark.parametrize("identifier", [123, None, "   "])
+def test_quote_identifier_rejects_invalid_identifiers(identifier):
+    with pytest.raises(QueryBuildError):
+        quote_identifier(identifier)
+
+
 def test_build_aggregate_sql_for_count_by_group():
     sql = build_aggregate_sql(
         table="events",
