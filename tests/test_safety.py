@@ -64,3 +64,9 @@ def test_bounded_select_removes_trailing_semicolon_and_comments(sql):
 def test_bounded_select_rejects_invalid_limit():
     with pytest.raises(ValueError):
         bounded_select("select * from events", limit=0)
+
+
+@pytest.mark.parametrize("limit", [True, 1.5, "2"])
+def test_bounded_select_rejects_non_integer_limit(limit):
+    with pytest.raises(ValueError):
+        bounded_select("select * from events", limit=limit)

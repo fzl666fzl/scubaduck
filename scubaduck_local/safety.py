@@ -83,9 +83,9 @@ def assert_read_only_sql(sql: str) -> None:
 def bounded_select(sql: str, limit: int) -> str:
     """Wrap a validated read-only query and enforce a backend result limit."""
 
-    if limit < 1:
-        raise ValueError("limit must be positive")
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise ValueError("limit must be a positive integer")
 
     assert_read_only_sql(sql)
     inner = _normalized_single_statement(sql)
-    return f'select * from ({inner}) as "scubaduck_limited" limit {int(limit)}'
+    return f'select * from ({inner}) as "scubaduck_limited" limit {limit}'
