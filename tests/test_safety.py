@@ -48,6 +48,19 @@ def test_bounded_select_wraps_query_with_limit():
     assert wrapped == 'select * from (select * from events) as "scubaduck_limited" limit 25'
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "select 1; -- trailing",
+        "select 1; /* trailing */",
+    ],
+)
+def test_bounded_select_removes_trailing_semicolon_and_comments(sql):
+    wrapped = bounded_select(sql, limit=5)
+
+    assert wrapped == 'select * from (select 1) as "scubaduck_limited" limit 5'
+
+
 def test_bounded_select_rejects_invalid_limit():
     with pytest.raises(ValueError):
         bounded_select("select * from events", limit=0)

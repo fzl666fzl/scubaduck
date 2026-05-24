@@ -37,6 +37,16 @@ def _strip_comments_and_strings(sql: str) -> str:
     return re.sub(r"('([^']|'')*'|\"([^\"]|\"\")*\")", "''", without_comments)
 
 
+def _normalized_single_statement(sql: str) -> str:
+    without_comments = sqlparse.format(sql, strip_comments=True).strip()
+    statements = [
+        statement for statement in sqlparse.parse(without_comments) if str(statement).strip()
+    ]
+    if len(statements) != 1:
+        raise ReadOnlySqlError("Only one SQL statement is allowed.")
+    return str(statements[0]).strip().rstrip(";").strip()
+
+
 def _first_keyword(statement: sqlparse.sql.Statement) -> str:
     cleaned = sqlparse.format(str(statement), strip_comments=True).strip()
     cleaned_statements = sqlparse.parse(cleaned)
@@ -57,9 +67,8 @@ def assert_read_only_sql(sql: str) -> None:
     if not sql or not sql.strip():
         raise ReadOnlySqlError("SQL query is empty.")
 
-    statements = [statement for statement in sqlparse.parse(sql) if str(statement).strip()]
-    if len(statements) != 1:
-        raise ReadOnlySqlError("Only one SQL statement is allowed.")
+    normalized = _normalized_single_statement(sql)
+    statements = sqlparse.parse(normalized)
 
     first = _first_keyword(statements[0])
     if first not in _ALLOWED_STARTS:
@@ -78,5 +87,5 @@ def bounded_select(sql: str, limit: int) -> str:
         raise ValueError("limit must be positive")
 
     assert_read_only_sql(sql)
-    inner = sql.strip().rstrip(";")
+    inner = _normalized_single_statement(sql)
     return f'select * from ({inner}) as "scubaduck_limited" limit {int(limit)}'
