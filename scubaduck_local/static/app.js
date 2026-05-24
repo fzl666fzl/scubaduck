@@ -22,11 +22,19 @@ async function requestJson(url, options = {}) {
     headers: { "Content-Type": "application/json" },
     ...options,
   });
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    throw new Error(`HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ""}`);
+  }
   const payload = await response.json();
   if (!response.ok) {
     throw new Error(payload.detail || payload.error || "Request failed");
   }
   return payload;
+}
+
+function quoteIdentifier(name) {
+  return `"${String(name).replaceAll('"', '""')}"`;
 }
 
 function selectedTableInfo() {
@@ -205,6 +213,11 @@ function renderChart(payload) {
     renderChartEmpty("No chart data");
     return;
   }
+  const groupColumns = columns.filter((column) => column !== "time" && column !== "value");
+  if (groupColumns.length) {
+    renderChartEmpty("Grouped chart not supported yet");
+    return;
+  }
 
   const pointsSource = rows
     .map((row, index) => ({ index, value: Number(row.value) }))
@@ -270,7 +283,7 @@ async function selectTable(tableName) {
   showError("");
   renderSchema();
   if (!el("sql-input").value.trim()) {
-    el("sql-input").value = `select * from "${tableName}"`;
+    el("sql-input").value = `select * from ${quoteIdentifier(tableName)}`;
   }
   await loadSample();
 }
@@ -278,7 +291,9 @@ async function selectTable(tableName) {
 function setMode(mode) {
   state.mode = mode;
   document.querySelectorAll(".mode-button").forEach((button) => {
-    button.classList.toggle("active", button.dataset.mode === mode);
+    const isActive = button.dataset.mode === mode;
+    button.classList.toggle("active", isActive);
+    button.setAttribute("aria-pressed", isActive ? "true" : "false");
   });
   document.querySelectorAll(".mode-panel").forEach((panel) => panel.classList.add("hidden"));
   if (mode === "sql") el("sql-form").classList.remove("hidden");
@@ -302,7 +317,7 @@ async function init() {
     renderSchema();
     renderChartEmpty("No chart data");
     if (state.selectedTable) {
-      el("sql-input").value = `select * from "${state.selectedTable}"`;
+      el("sql-input").value = `select * from ${quoteIdentifier(state.selectedTable)}`;
       await loadSample();
     } else {
       setEmptyText(el("results"), "No tables found. Choose a DuckDB or Parquet source with at least one table.");

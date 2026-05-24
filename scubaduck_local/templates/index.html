@@ -19,7 +19,7 @@
           <h2 id="tables-heading">Tables</h2>
           <span id="table-count">0</span>
         </div>
-        <div id="tables" class="list" role="list"></div>
+        <div id="tables" class="list"></div>
       </section>
 
       <section class="panel" aria-labelledby="columns-heading">
@@ -37,10 +37,10 @@
           <strong id="selected-table">None</strong>
         </div>
         <nav class="mode-tabs" aria-label="Explorer modes">
-          <button type="button" class="mode-button active" data-mode="sample">Sample</button>
-          <button type="button" class="mode-button" data-mode="sql">SQL</button>
-          <button type="button" class="mode-button" data-mode="aggregate">Aggregate</button>
-          <button type="button" class="mode-button" data-mode="timeseries">Time series</button>
+          <button type="button" class="mode-button active" data-mode="sample" aria-pressed="true">Sample</button>
+          <button type="button" class="mode-button" data-mode="sql" aria-pressed="false">SQL</button>
+          <button type="button" class="mode-button" data-mode="aggregate" aria-pressed="false">Aggregate</button>
+          <button type="button" class="mode-button" data-mode="timeseries" aria-pressed="false">Time series</button>
         </nav>
       </header>
 
