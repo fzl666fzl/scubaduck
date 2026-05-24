@@ -7,6 +7,13 @@ def test_quote_identifier_escapes_double_quotes():
     assert quote_identifier('a"b') == '"a""b"'
 
 
+def test_quote_identifier_keeps_injection_text_inside_identifier():
+    assert (
+        quote_identifier('events"; drop table events; --')
+        == '"events""; drop table events; --"'
+    )
+
+
 def test_build_aggregate_sql_for_count_by_group():
     sql = build_aggregate_sql(
         table="events",
@@ -66,3 +73,19 @@ def test_rejects_metricless_non_count():
 def test_rejects_unknown_bucket():
     with pytest.raises(QueryBuildError):
         build_timeseries_sql("events", "created_at", None, "count", "decade", None, 100)
+
+
+@pytest.mark.parametrize("limit", [True, 10.9, "abc"])
+def test_rejects_invalid_limit_types(limit):
+    with pytest.raises(QueryBuildError):
+        build_aggregate_sql("events", None, "count", None, limit)
+
+
+def test_rejects_non_string_aggregate():
+    with pytest.raises(QueryBuildError):
+        build_aggregate_sql("events", None, None, None, 10)
+
+
+def test_rejects_non_string_bucket():
+    with pytest.raises(QueryBuildError):
+        build_timeseries_sql("events", "created_at", None, "count", None, None, 10)

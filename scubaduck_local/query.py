@@ -16,12 +16,16 @@ def quote_identifier(identifier: str) -> str:
 
 
 def _validate_limit(limit: int) -> int:
-    if int(limit) < 1:
+    if not isinstance(limit, int) or isinstance(limit, bool):
+        raise QueryBuildError("Limit must be an integer.")
+    if limit < 1:
         raise QueryBuildError("Limit must be positive.")
-    return int(limit)
+    return limit
 
 
 def _aggregate_expr(metric: str | None, aggregate: str) -> str:
+    if not isinstance(aggregate, str) or not aggregate:
+        raise QueryBuildError("Aggregate must be a non-empty string.")
     aggregate = aggregate.lower()
     if aggregate not in _AGGREGATES:
         raise QueryBuildError(f"Unsupported aggregate: {aggregate}")
@@ -63,6 +67,8 @@ def build_timeseries_sql(
     limit: int,
 ) -> str:
     limit = _validate_limit(limit)
+    if not isinstance(bucket, str) or not bucket:
+        raise QueryBuildError("Time bucket must be a non-empty string.")
     bucket = bucket.lower()
     if bucket not in _BUCKETS:
         raise QueryBuildError(f"Unsupported time bucket: {bucket}")
