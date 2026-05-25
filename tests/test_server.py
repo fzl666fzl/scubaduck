@@ -16,6 +16,8 @@ def test_index_renders_frontend_shell(parquet_source):
 
     assert response.status_code == 200
     assert b"ScubaDuck" in response.data
+    assert b"history.js" in response.data
+    assert b"query-history" in response.data
     assert b"app.js" in response.data
     assert b"styles.css" in response.data
 

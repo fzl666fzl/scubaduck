@@ -28,6 +28,14 @@
         </div>
         <div id="columns" class="columns"></div>
       </section>
+
+      <section class="panel" aria-labelledby="history-heading">
+        <div class="panel-title">
+          <h2 id="history-heading">History</h2>
+          <button type="button" id="clear-history" class="link-button">Clear</button>
+        </div>
+        <div id="query-history" class="history-list"></div>
+      </section>
     </aside>
 
     <main class="workspace">
@@ -132,6 +140,7 @@
     </main>
   </div>
 
+  <script src="{{ url_for('static', filename='history.js') }}" defer></script>
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </body>
 </html>

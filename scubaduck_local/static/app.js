@@ -2,6 +2,7 @@ const state = {
   schema: null,
   selectedTable: null,
   mode: "sample",
+  history: [],
 };
 
 const el = (id) => document.getElementById(id);
@@ -66,7 +67,11 @@ function setControlsEnabled(enabled) {
   document
     .querySelectorAll("button, select, textarea")
     .forEach((control) => {
-      if (!control.classList.contains("mode-button")) {
+      if (
+        !control.classList.contains("mode-button") &&
+        control.id !== "clear-history" &&
+        !control.classList.contains("history-item")
+      ) {
         control.disabled = !enabled;
       }
     });
@@ -77,6 +82,74 @@ function setEmptyText(container, message) {
   node.className = "empty-state";
   node.textContent = message;
   container.replaceChildren(node);
+}
+
+function historyApi() {
+  return window.ScubaDuckHistory;
+}
+
+function historyStorage() {
+  try {
+    return window.localStorage;
+  } catch (_error) {
+    return null;
+  }
+}
+
+function historyMeta(item) {
+  const modeLabels = {
+    sql: "SQL",
+    aggregate: "Aggregate",
+    timeseries: "Time series",
+  };
+  const parts = [modeLabels[item.mode] || item.mode];
+  if (item.table) parts.push(item.table);
+  if (item.createdAt) parts.push(new Date(item.createdAt).toLocaleString());
+  return parts.join(" / ");
+}
+
+function renderHistory() {
+  const list = el("query-history");
+  list.replaceChildren();
+  el("clear-history").disabled = !state.history.length;
+
+  if (!state.history.length) {
+    setEmptyText(list, "Run SQL, Aggregate, or Time Series to save recent actions.");
+    return;
+  }
+
+  state.history.forEach((item) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "history-item";
+    button.dataset.historyId = item.id;
+
+    const label = document.createElement("span");
+    label.className = "history-label";
+    label.textContent = item.label;
+
+    const meta = document.createElement("span");
+    meta.className = "history-meta";
+    meta.textContent = historyMeta(item);
+
+    button.append(label, meta);
+    button.addEventListener("click", () => restoreHistoryItem(item));
+    list.append(button);
+  });
+}
+
+function saveHistoryItem(item) {
+  const api = historyApi();
+  state.history = api.addHistoryItem(state.history, item);
+  api.saveToStorage(historyStorage(), state.history);
+  renderHistory();
+}
+
+function clearHistory() {
+  const api = historyApi();
+  state.history = [];
+  api.clearStorage(historyStorage());
+  renderHistory();
 }
 
 function renderSchema() {
@@ -310,8 +383,176 @@ function requireSelectedTable() {
   return false;
 }
 
+function restoreSelectValue(id, value) {
+  const control = el(id);
+  const normalized = value || "";
+  if ([...control.options].some((option) => option.value === normalized)) {
+    control.value = normalized;
+  }
+}
+
+function restoreHistoryTable(tableName) {
+  if (!tableName || tableName === state.selectedTable) {
+    return true;
+  }
+  if (!state.schema?.tables.some((table) => table.name === tableName)) {
+    showError(`History table is not available in this source: ${tableName}`);
+    return false;
+  }
+  state.selectedTable = tableName;
+  renderSchema();
+  return true;
+}
+
+async function restoreHistoryItem(item) {
+  try {
+    showError("");
+    if (!restoreHistoryTable(item.table)) {
+      return;
+    }
+    setMode(item.mode);
+
+    if (item.mode === "sql") {
+      el("sql-input").value = item.payload.sql || "";
+      await runSqlQuery({ record: false });
+    }
+    if (item.mode === "aggregate") {
+      restoreSelectValue("aggregate-fn", item.payload.aggregate);
+      restoreSelectValue("aggregate-metric", item.payload.metric);
+      restoreSelectValue("aggregate-group", item.payload.group_by);
+      await runAggregateQuery({ record: false });
+    }
+    if (item.mode === "timeseries") {
+      restoreSelectValue("timeseries-time", item.payload.time_column);
+      restoreSelectValue("timeseries-bucket", item.payload.bucket);
+      restoreSelectValue("timeseries-fn", item.payload.aggregate);
+      restoreSelectValue("timeseries-metric", item.payload.metric);
+      restoreSelectValue("timeseries-group", item.payload.group_by);
+      await runTimeSeriesQuery({ record: false });
+    }
+  } catch (error) {
+    showError(error.message);
+  }
+}
+
+async function runSqlQuery({ record = true } = {}) {
+  if (!requireSelectedTable()) return false;
+  try {
+    showError("");
+    const sql = el("sql-input").value;
+    const payload = await requestJson("/api/query", {
+      method: "POST",
+      body: JSON.stringify({ sql, limit: 500 }),
+    });
+    renderTable(payload);
+    renderChartEmpty("No chart data");
+    if (record) {
+      saveHistoryItem(historyApi().createHistoryItem({
+        mode: "sql",
+        table: state.selectedTable,
+        label: sql,
+        payload: { sql },
+      }));
+    }
+    return true;
+  } catch (error) {
+    showError(error.message);
+    return false;
+  }
+}
+
+function aggregateRequestPayload() {
+  return {
+    table: state.selectedTable,
+    metric: el("aggregate-metric").value || null,
+    aggregate: el("aggregate-fn").value,
+    group_by: el("aggregate-group").value || null,
+  };
+}
+
+function aggregateLabel(payload) {
+  const metric = payload.metric ? `(${payload.metric})` : "";
+  const group = payload.group_by ? ` by ${payload.group_by}` : "";
+  return `${payload.aggregate}${metric}${group}`;
+}
+
+async function runAggregateQuery({ record = true } = {}) {
+  if (!requireSelectedTable()) return false;
+  try {
+    showError("");
+    const query = aggregateRequestPayload();
+    const payload = await requestJson("/api/aggregate", {
+      method: "POST",
+      body: JSON.stringify({ ...query, limit: 1000 }),
+    });
+    renderTable(payload);
+    renderChartEmpty("No chart data");
+    if (record) {
+      saveHistoryItem(historyApi().createHistoryItem({
+        mode: "aggregate",
+        table: state.selectedTable,
+        label: aggregateLabel(query),
+        payload: query,
+      }));
+    }
+    return true;
+  } catch (error) {
+    showError(error.message);
+    return false;
+  }
+}
+
+function timeSeriesRequestPayload() {
+  return {
+    table: state.selectedTable,
+    time_column: el("timeseries-time").value,
+    metric: el("timeseries-metric").value || null,
+    aggregate: el("timeseries-fn").value,
+    bucket: el("timeseries-bucket").value,
+    group_by: el("timeseries-group").value || null,
+  };
+}
+
+function timeSeriesLabel(payload) {
+  const metric = payload.metric ? `(${payload.metric})` : "";
+  const group = payload.group_by ? ` by ${payload.group_by}` : "";
+  return `${payload.aggregate}${metric} by ${payload.bucket}${group}`;
+}
+
+async function runTimeSeriesQuery({ record = true } = {}) {
+  if (!requireSelectedTable()) return false;
+  if (!el("timeseries-time").value) {
+    showError("Select a time column before running time series.");
+    return false;
+  }
+  try {
+    showError("");
+    const query = timeSeriesRequestPayload();
+    const payload = await requestJson("/api/timeseries", {
+      method: "POST",
+      body: JSON.stringify({ ...query, limit: 1000 }),
+    });
+    renderTable(payload);
+    renderChart(payload);
+    if (record) {
+      saveHistoryItem(historyApi().createHistoryItem({
+        mode: "timeseries",
+        table: state.selectedTable,
+        label: timeSeriesLabel(query),
+        payload: query,
+      }));
+    }
+    return true;
+  } catch (error) {
+    showError(error.message);
+    return false;
+  }
+}
+
 async function init() {
   try {
+    state.history = historyApi().loadFromStorage(historyStorage());
+    renderHistory();
     state.schema = await requestJson("/api/schema");
     state.selectedTable = state.schema.tables[0] ? state.schema.tables[0].name : null;
     renderSchema();
@@ -334,70 +575,21 @@ document.querySelectorAll(".mode-button").forEach((button) => {
   button.addEventListener("click", () => setMode(button.dataset.mode));
 });
 
+el("clear-history").addEventListener("click", clearHistory);
+
 el("sql-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!requireSelectedTable()) return;
-  try {
-    showError("");
-    const payload = await requestJson("/api/query", {
-      method: "POST",
-      body: JSON.stringify({ sql: el("sql-input").value, limit: 500 }),
-    });
-    renderTable(payload);
-    renderChartEmpty("No chart data");
-  } catch (error) {
-    showError(error.message);
-  }
+  await runSqlQuery();
 });
 
 el("aggregate-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!requireSelectedTable()) return;
-  try {
-    showError("");
-    const payload = await requestJson("/api/aggregate", {
-      method: "POST",
-      body: JSON.stringify({
-        table: state.selectedTable,
-        metric: el("aggregate-metric").value || null,
-        aggregate: el("aggregate-fn").value,
-        group_by: el("aggregate-group").value || null,
-        limit: 1000,
-      }),
-    });
-    renderTable(payload);
-    renderChartEmpty("No chart data");
-  } catch (error) {
-    showError(error.message);
-  }
+  await runAggregateQuery();
 });
 
 el("timeseries-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!requireSelectedTable()) return;
-  if (!el("timeseries-time").value) {
-    showError("Select a time column before running time series.");
-    return;
-  }
-  try {
-    showError("");
-    const payload = await requestJson("/api/timeseries", {
-      method: "POST",
-      body: JSON.stringify({
-        table: state.selectedTable,
-        time_column: el("timeseries-time").value,
-        metric: el("timeseries-metric").value || null,
-        aggregate: el("timeseries-fn").value,
-        bucket: el("timeseries-bucket").value,
-        group_by: el("timeseries-group").value || null,
-        limit: 1000,
-      }),
-    });
-    renderTable(payload);
-    renderChart(payload);
-  } catch (error) {
-    showError(error.message);
-  }
+  await runTimeSeriesQuery();
 });
 
 init();

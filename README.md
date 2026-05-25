@@ -7,6 +7,28 @@ Python + Flask + DuckDB tool for inspecting analytical data files in a browser.
 This project is intended as a local development and study tool, not a hardened
 multi-user service.
 
+## Quick Demo
+
+![ScubaDuck Local demo](docs/assets/scubaduck-demo.png)
+
+Try the included Parquet dataset:
+
+```powershell
+Set-Location D:\creat\ScubaDuck
+python -m pip install -e ".[dev]"
+python .\examples\create_example_data.py
+$env:SCUBADUCK_DB="D:\creat\ScubaDuck\examples\events.parquet"
+python -m flask --app scubaduck_local.server run --debug
+```
+
+Open `http://127.0.0.1:5000`, then:
+
+1. Use **Sample** to inspect the first rows.
+2. Use **SQL** with `select kind, count(*) as n from data group by kind order by n desc`.
+3. Use **Aggregate** with `count` grouped by `kind`.
+4. Use **Time series** with `created_at`, bucket `day`, aggregate `avg(duration_ms)`.
+5. Re-run any saved action from the **History** panel.
+
 ## What It Can Do
 
 - Inspect tables and columns from a supported data source.
@@ -14,6 +36,7 @@ multi-user service.
 - Run read-only SQL queries.
 - Build simple aggregate queries from the UI.
 - Render a simple time-series SVG chart.
+- Save the last 10 SQL, aggregate, and time-series actions in browser localStorage.
 
 ## Supported Data Sources
 
@@ -72,6 +95,19 @@ python -m pytest -v
 
 Use `python -m pytest` for the same reason as `python -m flask`: it keeps the
 test runner tied to the active Python interpreter.
+
+## Learning Notes
+
+See `docs/project-framework-and-knowledge-report.md` for a Chinese walkthrough
+of the project architecture, request flow, core files, and interview talking
+points.
+
+Useful interview summary:
+
+- DuckDB gives the app fast local analytical SQL over `.duckdb` and Parquet files.
+- Flask keeps the backend small: one HTML route plus JSON APIs for schema, sample, SQL, aggregate, and time series.
+- Freeform SQL is intentionally limited to read-only `SELECT` / `WITH` statements and blocks common file-read bypasses.
+- The frontend is framework-free JavaScript that manages schema browsing, query forms, SVG chart rendering, and local history.
 
 ## Safety Model
 
